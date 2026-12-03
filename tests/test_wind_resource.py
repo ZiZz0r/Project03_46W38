@@ -114,3 +114,55 @@ def test_interpolation_outside_grid():
 
     with pytest.raises(ValueError, match="outside the ERA5 grid"):
         wind.interpolate_components(56.0, 7.875)
+
+
+
+def test_wind_speed_at_height():
+    """Check power law using known wind speeds."""
+    wind = WindResourceAssessment()
+
+    dims = ("time", "latitude", "longitude")
+
+    wind.wind_data = xr.Dataset(
+        {
+            "u10": (dims, [[[6, 6], [6, 6]]]),
+            "v10": (dims, [[[0, 0], [0, 0]]]),
+            "u100": (dims, [[[9, 9], [9, 9]]]),
+            "v100": (dims, [[[0, 0], [0, 0]]]),
+        },
+        coords={
+            "time": [np.datetime64("2005-01-01")],
+            "latitude": [55.5, 55.75],
+            "longitude": [7.75, 8.0],
+        },
+    )
+
+    ws150 = wind.calculate_wind_speed_at_height(
+        150, 55.625, 7.875, 2005, 2005
+    )
+
+    assert ws150.item() == pytest.approx(9.67, abs=0.01)
+
+    ws10 = wind.calculate_wind_speed_at_height(
+        10, 55.625, 7.875, 2005, 2005
+    )
+    ws100 = wind.calculate_wind_speed_at_height(
+        100, 55.625, 7.875, 2005, 2005
+    )
+
+    assert ws10.item() == pytest.approx(6.0)
+    assert ws100.item() == pytest.approx(9.0)
+
+    with pytest.raises(ValueError, match="Height must be greater than zero"):
+        wind.calculate_wind_speed_at_height(0, 55.625, 7.875, 2005, 2005)    
+
+    # Change all wind components to zero (calm conditions)
+    wind.wind_data = wind.wind_data * 0
+
+    ws10 = wind.calculate_wind_speed_at_height(10, 55.625, 7.875, 2005, 2005)
+    ws100 = wind.calculate_wind_speed_at_height(100, 55.625, 7.875, 2005, 2005)
+    ws150 = wind.calculate_wind_speed_at_height(150, 55.625, 7.875, 2005, 2005)
+
+    assert ws10.item() == 0
+    assert ws100.item() == 0
+    assert np.isnan(ws150.item())    

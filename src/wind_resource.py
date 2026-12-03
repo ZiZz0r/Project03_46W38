@@ -89,3 +89,27 @@ class WindResourceAssessment:
             latitude=latitude,
             longitude=longitude
         )
+
+
+    def calculate_wind_speed_at_height(self, height, latitude, longitude,
+                                      start_year=1997, end_year=2008):
+        """Estimate wind speed at a chosen height using the power law."""
+        if height <= 0:
+            raise ValueError("Height must be greater than zero.")
+
+        site = self.interpolate_components(
+            latitude, longitude, start_year, end_year
+        )
+
+        ws10 = self.calculate_wind_speed(10, data=site)
+        ws100 = self.calculate_wind_speed(100, data=site)
+
+        if height == 10:
+            return ws10
+        if height == 100:
+            return ws100
+
+        ratio = (ws100 / ws10).where((ws10 > 0) & (ws100 > 0))
+        alpha = np.log(ratio) / np.log(10)
+
+        return ws100 * (height / 100) ** alpha
