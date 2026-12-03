@@ -1,5 +1,6 @@
 import pytest
 import xarray as xr
+import numpy as np
 
 from src.wind_resource import WindResourceAssessment
 
@@ -57,3 +58,59 @@ def test_calculate_wind_direction():
 
     assert result.isel(time=0).item() == pytest.approx(90.0)
     assert result.isel(time=1).isnull().item()
+
+
+
+def test_interpolate_components():
+    """Check bilinear interpolation at the centre of a grid."""
+    wind = WindResourceAssessment()
+
+    wind.wind_data = xr.Dataset(
+        {
+            "u10": (("time", "latitude", "longitude"),
+                    [[[2, 6], [10, 14]]]),
+            "v10": (("time", "latitude", "longitude"),
+                    [[[1, 1], [1, 1]]]),
+            "u100": (("time", "latitude", "longitude"),
+                     [[[10, 20], [30, 40]]]),
+            "v100": (("time", "latitude", "longitude"),
+                     [[[0, 0], [0, 0]]]),
+        },
+        coords={
+            "time": [np.datetime64("2005-01-01")],
+            "latitude": [55.75, 55.5],
+            "longitude": [7.75, 8.0],
+        },
+    )
+
+    site = wind.interpolate_components(55.625, 7.875, 2005, 2005)
+
+    assert site["u10"].item() == pytest.approx(8.0)
+    assert site["v10"].item() == pytest.approx(1.0)
+    assert site["u100"].item() == pytest.approx(25.0)
+    assert site["v100"].item() == pytest.approx(0.0)
+
+    ws = wind.calculate_wind_speed(100, data=site)
+    wd = wind.calculate_wind_direction(100, data=site)
+
+    assert ws.item() == pytest.approx(25.0)
+    assert wd.item() == pytest.approx(270.0)
+
+
+
+def test_interpolation_outside_grid():
+    """Reject locations outside the ERA5 grid."""
+    wind = WindResourceAssessment()
+
+    wind.wind_data = xr.Dataset(
+        coords={
+            "latitude": [55.5, 55.75],
+            "longitude": [7.75, 8.0],
+        }
+    )
+
+    with pytest.raises(ValueError, match="outside the ERA5 grid"):
+        wind.interpolate_components(55.625, 8.10)
+
+    with pytest.raises(ValueError, match="outside the ERA5 grid"):
+        wind.interpolate_components(56.0, 7.875)

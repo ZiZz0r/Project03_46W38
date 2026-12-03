@@ -27,30 +27,65 @@ class WindResourceAssessment:
 
         return self.wind_data
 
-    def calculate_wind_speed(self, height):
+  
+    def calculate_wind_speed(self, height, data=None):
         """Calculate wind speed at 10 m or 100 m."""
-        if self.wind_data is None:
+        if data is None:
+            data = self.wind_data
+
+        if data is None:
             raise ValueError("Load wind data first.")
 
         if height not in (10, 100):
             raise ValueError("Height must be 10 or 100 m.")
 
-        u = self.wind_data[f"u{height}"]
-        v = self.wind_data[f"v{height}"]
+        u = data[f"u{height}"]
+        v = data[f"v{height}"]
 
         return np.hypot(u, v)
 
-    def calculate_wind_direction(self, height):
+
+    def calculate_wind_direction(self, height, data=None):
         """Calculate meteorological wind direction in degrees."""
-        if self.wind_data is None:
+        if data is None:
+            data = self.wind_data
+
+        if data is None:
             raise ValueError("Load wind data first.")
 
         if height not in (10, 100):
             raise ValueError("Height must be 10 or 100 m.")
 
-        u = self.wind_data[f"u{height}"]
-        v = self.wind_data[f"v{height}"]
+        u = data[f"u{height}"]
+        v = data[f"v{height}"]
 
         direction = (180 + np.degrees(np.arctan2(u, v))) % 360
 
-        return direction.where((u != 0) | (v != 0))    
+        return direction.where((u != 0) | (v != 0))
+
+
+    def interpolate_components(self, latitude, longitude,
+                               start_year=1997, end_year=2008):
+        """Interpolate wind components at a chosen location."""
+        if self.wind_data is None:
+            raise ValueError("Load wind data first.")
+
+        
+        lat_min = self.wind_data.latitude.min().item()
+        lat_max = self.wind_data.latitude.max().item()
+        lon_min = self.wind_data.longitude.min().item()
+        lon_max = self.wind_data.longitude.max().item()
+
+        if not (lat_min <= latitude <= lat_max and
+                lon_min <= longitude <= lon_max):
+            raise ValueError("Location is outside the ERA5 grid.")
+
+
+        data = self.wind_data.sel(
+            time=slice(f"{start_year}-01-01", f"{end_year}-12-31")
+        )
+
+        return data[["u10", "v10", "u100", "v100"]].interp(
+            latitude=latitude,
+            longitude=longitude
+        )
