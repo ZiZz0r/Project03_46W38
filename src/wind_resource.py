@@ -4,6 +4,7 @@ from scipy.stats import weibull_min
 import xarray as xr
 import numpy as np
 import matplotlib.pyplot as plt
+import pandas as pd
 
 
 class WindResourceAssessment:
@@ -112,10 +113,18 @@ class WindResourceAssessment:
         if height == 100:
             return ws100
 
-        ratio = (ws100 / ws10).where((ws10 > 0) & (ws100 > 0))
+        valid = (ws10 > 0) & (ws100 > 0)
+
+        ratio = ws100 / ws10.where(valid)
         alpha = np.log(ratio) / np.log(10)
 
-        return ws100 * (height / 100) ** alpha
+        estimated = ws100 * (height / 100) ** alpha
+
+        # If the power law cannot be calculated, use the
+        # measurement from the nearest available height.
+        fallback = ws10 if abs(height - 10) < abs(height - 100) else ws100
+
+        return estimated.where(valid, fallback)
 
 
     def fit_weibull(self, height, latitude, longitude,
@@ -217,3 +226,41 @@ class WindResourceAssessment:
         plt.close(fig)
 
         return frequencies
+
+
+
+    def calculate_aep(self, turbine, latitude, longitude, year):
+        """Calculate annual energy production in MWh."""
+
+        turbines = {
+            "5MW": ("NREL_Reference_5MW_126.csv", 90),
+            "15MW": ("NREL_Reference_15MW_240.csv", 150)
+        }
+
+        if turbine not in turbines:
+            raise ValueError("Turbine must be '5MW' or '15MW'.")
+
+        if not 1997 <= year <= 2008:
+            raise ValueError("Year must be between 1997 and 2008.")
+
+        filename, hub_height = turbines[turbine]
+        power_curve = pd.read_csv(self.input_folder / filename)
+
+        wind_speed = self.calculate_wind_speed_at_height(
+            hub_height, latitude, longitude, year, year
+        )
+
+        speeds = wind_speed.values
+
+        if not np.all(np.isfinite(speeds)):
+            raise ValueError("Wind speeds contain invalid values.")
+
+        power = np.interp(
+            speeds,
+            power_curve["Wind Speed [m/s]"],
+            power_curve["Power [kW]"],
+            left=0,
+            right=0
+        )
+
+        return power.sum() / 1000

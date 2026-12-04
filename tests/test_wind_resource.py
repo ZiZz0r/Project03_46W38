@@ -165,7 +165,7 @@ def test_wind_speed_at_height():
 
     assert ws10.item() == 0
     assert ws100.item() == 0
-    assert np.isnan(ws150.item())    
+    assert ws150.item() == 0    
 
 
 
@@ -207,3 +207,53 @@ def test_plot_wind_rose(tmp_path, monkeypatch):
     assert len(frequencies) == 16
     assert frequencies.sum() == pytest.approx(100.0)
     assert (tmp_path / "outputs" / "wind_rose.png").is_file()
+
+
+
+
+def test_calculate_aep():
+    """Check AEP calculations, hourly data, and leap years."""
+    wind = WindResourceAssessment()
+    wind.load_wind_data()
+
+    # Verify hourly measurements for a normal year and leap year.
+    for year, expected_hours in [(2005, 8760), (2008, 8784)]:
+        ws = wind.calculate_wind_speed_at_height(
+            90, 55.625, 7.875, year, year
+        )
+
+        # Check the expected number of hourly measurements.
+        assert ws.sizes["time"] == expected_hours
+
+        # Check that consecutive measurements are one hour apart.
+        assert np.all(
+            np.diff(ws.time.values) == np.timedelta64(1, "h")
+        )
+
+    # Calculate AEP for both reference turbines.
+    aep_5mw = wind.calculate_aep(
+        "5MW", 55.625, 7.875, 2005
+    )
+
+    aep_15mw = wind.calculate_aep(
+        "15MW", 55.625, 7.875, 2005
+    )
+
+    # Compare against our previously calculated AEP.
+    assert aep_5mw == pytest.approx(25084.66, abs=0.1)
+
+    # AEP must be positive and cannot exceed rated production.
+    assert 0 < aep_5mw <= 5 * 8760
+    assert 0 < aep_15mw <= 15 * 8760
+
+    # Check AEP calculation for a leap year.
+    aep_2008 = wind.calculate_aep(
+        "5MW", 55.625, 7.875, 2008
+    )
+
+    assert 0 < aep_2008 <= 5 * 8784
+
+    # Reject an unsupported turbine.
+    with pytest.raises(ValueError):
+        wind.calculate_aep("20MW", 55.625, 7.875, 2005)
+
