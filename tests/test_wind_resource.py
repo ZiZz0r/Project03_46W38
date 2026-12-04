@@ -166,3 +166,28 @@ def test_wind_speed_at_height():
     assert ws10.item() == 0
     assert ws100.item() == 0
     assert np.isnan(ws150.item())    
+
+
+
+def test_fit_weibull():
+    """Check Weibull fitting for the supplied ERA5 data."""
+    wind = WindResourceAssessment()
+    wind.load_wind_data()
+
+    k, A = wind.fit_weibull(100, 55.625, 7.875, 2005, 2008)
+
+    assert k == pytest.approx(2.26, abs=0.05)
+    assert A == pytest.approx(10.99, abs=0.05)
+
+
+
+def test_plot_weibull(tmp_path, monkeypatch):
+    """Check that the Weibull plot is saved."""
+    wind = WindResourceAssessment()
+    wind.load_wind_data()
+
+    monkeypatch.chdir(tmp_path)
+
+    wind.plot_weibull(100, 55.625, 7.875, 2005, 2005)
+
+    assert (tmp_path / "outputs" / "weibull_fit.png").is_file()

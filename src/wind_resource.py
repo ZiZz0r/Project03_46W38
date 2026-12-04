@@ -1,7 +1,10 @@
 from pathlib import Path
+from scipy.stats import weibull_min
 
 import xarray as xr
 import numpy as np
+import matplotlib.pyplot as plt
+
 
 class WindResourceAssessment:
     """Analyse wind resource data from ERA5 files."""
@@ -113,3 +116,56 @@ class WindResourceAssessment:
         alpha = np.log(ratio) / np.log(10)
 
         return ws100 * (height / 100) ** alpha
+
+
+    def fit_weibull(self, height, latitude, longitude,
+                    start_year=1997, end_year=2008):
+        """Fit a Weibull distribution to wind speeds at a site."""
+
+        wind_speed = self.calculate_wind_speed_at_height(
+            height, latitude, longitude, start_year, end_year
+        )
+
+        values = wind_speed.values
+        values = values[np.isfinite(values) & (values > 0)]
+
+        if values.size < 2:
+            raise ValueError("Not enough valid wind speeds for Weibull fitting.")
+
+        k, _, A = weibull_min.fit(values, floc=0)
+
+        return k, A
+
+
+
+    def plot_weibull(self, height, latitude, longitude,
+                     start_year=1997, end_year=2008):
+        """Plot the wind-speed histogram and fitted Weibull PDF."""
+
+        wind_speed = self.calculate_wind_speed_at_height(
+            height, latitude, longitude, start_year, end_year
+        )
+
+        values = wind_speed.values
+        values = values[np.isfinite(values)]
+
+        k, A = self.fit_weibull(
+            height, latitude, longitude, start_year, end_year
+        )
+
+        x = np.linspace(0, values.max(), 200)
+        pdf = weibull_min.pdf(x, k, loc=0, scale=A)
+
+        fig, ax = plt.subplots()
+        ax.hist(values, bins=30, density=True,
+                alpha=0.6, label="ERA5-derived wind speeds")
+        ax.plot(x, pdf, label="Weibull fit")
+
+        ax.set_xlabel("Wind speed (m/s)")
+        ax.set_ylabel("Probability density (per m/s)")
+        ax.set_title(f"Weibull distribution at {height} m")
+        ax.legend()
+
+        Path("outputs").mkdir(exist_ok=True)
+        fig.savefig("outputs/weibull_fit.png")
+        plt.close(fig)
