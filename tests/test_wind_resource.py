@@ -191,3 +191,19 @@ def test_plot_weibull(tmp_path, monkeypatch):
     wind.plot_weibull(100, 55.625, 7.875, 2005, 2005)
 
     assert (tmp_path / "outputs" / "weibull_fit.png").is_file()
+
+
+def test_plot_wind_rose(tmp_path, monkeypatch):
+    """Check that the wind rose is saved and frequencies total 100%."""
+    wind = WindResourceAssessment()
+    wind.load_wind_data()
+
+    monkeypatch.chdir(tmp_path)
+
+    frequencies = wind.plot_wind_rose(
+        100, 55.625, 7.875, 2005, 2005
+    )
+
+    assert len(frequencies) == 16
+    assert frequencies.sum() == pytest.approx(100.0)
+    assert (tmp_path / "outputs" / "wind_rose.png").is_file()

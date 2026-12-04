@@ -169,3 +169,51 @@ class WindResourceAssessment:
         Path("outputs").mkdir(exist_ok=True)
         fig.savefig("outputs/weibull_fit.png")
         plt.close(fig)
+
+
+    def plot_wind_rose(self, height, latitude, longitude,
+                        start_year=1997, end_year=2008):
+        """Plot wind direction frequencies in 16 compass sectors."""
+        if height <= 0:
+            raise ValueError("Height must be greater than zero.")
+
+        site = self.interpolate_components(
+            latitude, longitude, start_year, end_year
+        )
+
+        direction_height = 10 if height < 55 else 100
+        wd = self.calculate_wind_direction(direction_height, data=site)
+
+        directions = wd.values
+        directions = directions[np.isfinite(directions)]
+
+        if directions.size == 0:
+            raise ValueError("No valid wind directions available.")
+
+        sector_width = 360 / 16
+        shifted = (directions + sector_width / 2) % 360
+
+        counts, _ = np.histogram(
+            shifted, bins=np.linspace(0, 360, 17)
+        )
+        frequencies = counts / counts.sum() * 100
+
+        angles = np.deg2rad(np.arange(0, 360, sector_width))
+
+        fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+        ax.bar(angles, frequencies, width=np.deg2rad(sector_width))
+
+        ax.set_theta_zero_location("N")
+        ax.set_theta_direction(-1)
+        ax.set_title(f"Wind rose at {height} m — frequency (%)", pad=20)
+        ax.set_rlabel_position(22.5)
+
+        Path("outputs").mkdir(exist_ok=True)
+        fig.savefig(
+        "outputs/wind_rose.png",
+        bbox_inches="tight",
+        pad_inches=0.3
+)
+        plt.close(fig)
+
+        return frequencies
