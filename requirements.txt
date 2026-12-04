@@ -1,0 +1,7 @@
+numpy
+pandas
+xarray
+scipy
+matplotlib
+netCDF4
+pytest
