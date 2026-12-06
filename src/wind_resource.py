@@ -219,7 +219,7 @@ class WindResourceAssessment:
 
         ax.set_theta_zero_location("N")
         ax.set_theta_direction(-1)
-        ax.set_title(f"Wind rose at {height} m — frequency (%)", pad=20)
+        ax.set_title(f"Wind rose at {height} m - Frequency (%)", pad=20)
         ax.set_rlabel_position(22.5)
 
         Path("outputs").mkdir(exist_ok=True)
